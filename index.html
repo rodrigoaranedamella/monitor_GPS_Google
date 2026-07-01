@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GPS Daewoo Ram - Seguimiento en Tiempo Real</title>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    body { 
+      font-family: Arial, sans-serif; 
+      margin: 0; 
+      padding: 10px; 
+      background: #f4f4f4; 
+    }
+    h1 { text-align: center; color: #1e3a8a; margin-bottom: 10px; }
+    #map { height: 450px; width: 100%; border-radius: 12px; margin-bottom: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+    table { width: 100%; border-collapse: collapse; background: white; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+    th, td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
+    th { background: #1e3a8a; color: white; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    .last-update { text-align: center; color: #555; font-size: 0.95em; margin: 10px 0; }
+    .status { text-align: center; padding: 8px; background: #d4edda; color: #155724; border-radius: 6px; margin-bottom: 15px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🚗 GPS Daewoo Ram</h1>
+    <div class="status" id="status">Conectado - Actualizando datos...</div>
+    <div id="map"></div>
+    <p class="last-update" id="update-time">Cargando datos...</p>
+    
+    <h2>Últimos Registros</h2>
+    <table id="dataTable"></table>
+  </div>
+
+  <script>
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzXhuXI6xtvCvi0045oh9vlk4Ydf_p6kjqe-aXTQP3CnHy2yUY8y8F6iwgbqY-BJJ1yzQ/exec";
+
+    let map, marker;
+
+    async function cargarDatos() {
+      try {
+        const response = await fetch(WEB_APP_URL);
+        const rows = await response.json();
+
+        if (rows && rows.length > 0) {
+          // Actualizar mapa con el último punto
+          const ultima = rows[rows.length - 1];
+          const lat = parseFloat(ultima.latitud);
+          const lng = parseFloat(ultima.longitud);
+
+          if (lat && lng) {
+            if (!map) {
+              map = L.map('map').setView([lat, lng], 15);
+              L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap'
+              }).addTo(map);
+            }
+            if (marker) marker.remove();
+            marker = L.marker([lat, lng]).addTo(map)
+              .bindPopup(`<b>Velocidad:</b> ${ultima.velocidad} km/h<br><b>Hora:</b> ${ultima.fecha_gps}`).openPopup();
+          }
+
+          // Actualizar tabla
+          actualizarTabla(rows);
+          document.getElementById('update-time').textContent = `Última actualización: ${new Date().toLocaleTimeString()}`;
+          document.getElementById('status').textContent = "✅ Datos actualizados en tiempo real";
+        }
+      } catch (error) {
+        console.error(error);
+        document.getElementById('status').innerHTML = "❌ Error al conectar. Revisa la conexión.";
+      }
+    }
+
+    function actualizarTabla(rows) {
+      const table = document.getElementById('dataTable');
+      let html = `
+        <tr>
+          <th>Fecha GPS</th>
+          <th>Velocidad (km/h)</th>
+          <th>Latitud</th>
+          <th>Longitud</th>
+        </tr>`;
+      
+      // Mostrar los últimos 15 registros
+      rows.slice(-15).reverse().forEach(row => {
+        html += `
+          <tr>
+            <td>${row.fecha_gps || ''}</td>
+            <td>${row.velocidad || ''}</td>
+            <td>${row.latitud || ''}</td>
+            <td>${row.longitud || ''}</td>
+          </tr>`;
+      });
+      table.innerHTML = html;
+    }
+
+    // Cargar al inicio y cada 10 segundos
+    cargarDatos();
+    setInterval(cargarDatos, 10000);
+  </script>
+</body>
+</html>
